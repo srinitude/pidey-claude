@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+
+project_dir="$(cd "$(dirname "$0")" && pwd -P)"
+self_realpath="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")"
+
+real_claude="$(which -a claude | while IFS= read -r candidate; do
+  candidate_real="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$candidate")"
+  if [ "$candidate_real" != "$self_realpath" ]; then
+    printf '%s\n' "$candidate"
+    break
+  fi
+done)"
+
+if [ -z "$real_claude" ]; then
+  echo "Could not find the real Claude Code binary after excluding $self_realpath" >&2
+  exit 1
+fi
+
+dynamic_settings="$(jq -cn --arg project_dir "$project_dir" '{
+  claudeMdExcludes: [
+    ($project_dir + "/*/CLAUDE.md"),
+    ($project_dir + "/*/**/CLAUDE.md")
+  ]
+}')"
+
+exec "$real_claude" --settings "$dynamic_settings" --system-prompt-file "$project_dir/PI_SYSTEM_PROMPT.md" "$@"
